@@ -1,0 +1,25 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory
+  namespace: shoplite
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: inventory
+
+  template:
+    metadata:
+      labels:
+        app: inventory
+
+    spec:
+      containers:
+        - name: inventory
+          image: shop-inventory:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8081

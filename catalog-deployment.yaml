@@ -1,0 +1,25 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+  namespace: shoplite
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: catalog
+
+  template:
+    metadata:
+      labels:
+        app: catalog
+
+    spec:
+      containers:
+        - name: catalog
+          image: shop-catalog:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3000

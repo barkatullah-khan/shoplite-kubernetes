@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: database-config
+  namespace: shoplite
+
+data:
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: shopdb
+  DB_USER: shop
