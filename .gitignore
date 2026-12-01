@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials
+credentials.*
+secrets.local.yaml
+.kube/
+kubeconfig
+*.log
+*.tmp
+.DS_Store
