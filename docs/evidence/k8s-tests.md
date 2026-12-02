@@ -1,133 +1,221 @@
-# ShopLite Kubernetes Deployment — Test Evidence
+# ShopLite Kubernetes — Assignment Test Verification
 
-Date: 1 December 2026
+Date: 2 December 2026
 
-## 1. Cluster
+## Test 1 — Verify all Kubernetes resources
 
-- Platform: Minikube on AWS EC2
-- Kubernetes version: v1.37.0
-- Nodes: 3
-- Container runtime: Docker
-- CNI: Calico
-- Namespace: shoplite
+**Command:**
+```bash
+kubectl get pods,svc,pvc,networkpolicy -n shoplite
+```
 
-## 2. Container Images
+**Result: PASSED**
 
-All four application images were built and pushed to Amazon ECR using this Git commit SHA:
+- All 9 application Pods were Running and Ready.
+- Frontend, Catalog, Inventory, Orders, and PostgreSQL Services were present.
+- PostgreSQL PVC was Bound.
+- All 6 NetworkPolicies were present.
 
-589cc92308a5b02b5963104ff0551f5030bc2bcd
+## Test 2 — Verify application access through NodePort
 
-ECR region: ap-southeast-2
+**Command:**
+```bash
+export FRONTEND="$(minikube ip -p shoplite):30080"
 
-Repositories:
-- shoplite/frontend
-- shoplite/catalog
-- shoplite/inventory
-- shoplite/orders
+curl -I -H "Host: shoplite.test" http://$FRONTEND
+```
 
-## 3. Workloads and Services
+**Result: PASSED**
 
-Verified workloads:
-- Frontend: 2 replicas
-- Catalog: 2 replicas
-- Inventory: 2 replicas
-- Orders: 2 replicas
-- PostgreSQL: 1 StatefulSet Pod
+The frontend returned HTTP 200 OK through NodePort 30080.
 
-All 9 application Pods were Running.
+## Test 3 — Verify Catalog API through the frontend
 
-Services:
-- frontend: NodePort 30080
-- catalog: ClusterIP 3000
-- inventory: ClusterIP 8081
-- orders: ClusterIP 8082
-- postgres: ClusterIP 5432
+**Command:**
+```bash
+curl -H "Host: shoplite.test" \
+  http://$FRONTEND/api/catalog/products
+```
 
-## 4. Application Tests
+**Result: PASSED**
 
-The frontend was tested using the required Host header:
+The API returned the three seeded products:
 
-    curl -i -H "Host: shoplite.test" http://192.168.49.2:30080
+- Keyboard — 4500
+- Mouse — 1800
+- Monitor — 32000
 
-The frontend returned HTTP 200.
+## Test 4 — Verify order API
 
-Catalog API:
+**Command:**
+```bash
+curl -s -H "Host: shoplite.test" \
+  http://$FRONTEND/api/orders/orders
+```
 
-    curl -i -H "Host: shoplite.test" \
-      http://192.168.49.2:30080/api/catalog/products
+**Result: PASSED**
 
-The catalog API returned HTTP 200 and the seeded products:
-- Keyboard
-- Mouse
-- Monitor
+The existing order was returned successfully:
 
-Order creation:
-
-    curl -i -X POST \
-      http://192.168.49.2:30080/api/orders/orders \
-      -H "Host: shoplite.test" \
-      -H "Content-Type: application/json" \
-      -d '{"productId":1,"quantity":2}'
-
-The API returned HTTP 201. The created order had:
 - Order ID: 1
 - Product ID: 1
 - Quantity: 2
 - Total: 9000
 
-The GET orders API returned the created order.
+The original order creation test had returned HTTP 201 Created.
 
-## 5. Database and Stock Verification
+## Test 5 — Verify only the frontend is exposed
 
-After placing the test order:
-- Keyboard stock decreased from 20 to 18.
-- Mouse stock remained 50.
-- Monitor stock remained 5.
+**Command:**
+```bash
+kubectl get svc -A | grep NodePort
+```
 
-## 6. NetworkPolicy Tests
+**Result: PASSED**
 
-Six NetworkPolicies were applied.
+Only the frontend Service was exposed through NodePort 30080. The other application Services remained ClusterIP Services.
 
-Verified:
-- Frontend-labeled test Pod could reach the catalog service.
-- Unauthorized test Pod could not reach the catalog service.
-- Temporary test Pods were deleted after testing.
+## Test 6 — Verify unauthorized Pods cannot access the Catalog
 
-## 7. Self-Healing Test
+A temporary BusyBox Pod without an authorized application label attempted to access the Catalog health endpoint.
 
-A catalog Pod was deleted manually.
+**Command:**
+```bash
+kubectl run test-denied -n shoplite \
+  --image=busybox:1.36 \
+  --restart=Never \
+  --command -- sh -c \
+  "wget -T 3 -qO- http://catalog:3000/health"
+```
 
-Kubernetes automatically created a replacement Pod, and the catalog Deployment returned to 2/2 Running.
+**Result: PASSED**
 
-## 8. Persistent Storage Test
+The unauthorized Pod could not reach the Catalog Service. The temporary test Pod was deleted after testing.
 
-PostgreSQL uses a 1 GiB PersistentVolumeClaim.
+## Test 7 — Verify the frontend can access the Catalog
 
-The PostgreSQL Pod was deleted and recreated without deleting its PVC.
+A temporary BusyBox Pod with the frontend label attempted to access the Catalog health endpoint.
 
-Verified after recreation:
-- PVC remained Bound.
-- Previously created order remained in the database.
-- Keyboard stock remained 18.
-- Mouse stock remained 50.
-- Monitor stock remained 5.
+**Command:**
+```bash
+kubectl run test-frontend -n shoplite \
+  --image=busybox:1.36 \
+  --labels="app=frontend" \
+  --restart=Never \
+  --command -- sh -c \
+  "wget -T 5 -qO- http://catalog:3000/health"
+```
 
-This confirmed data persistence across PostgreSQL Pod recreation.
+**Result: PASSED**
 
-## 9. Rollout Test
+The Catalog returned:
 
-The frontend Deployment was restarted using:
+```json
+{"status":"ok"}
+```
 
-    kubectl rollout restart deployment/frontend -n shoplite
+The frontend-labeled Pod could reach the Catalog Service.
 
-The rollout completed successfully.
+## Test 8 — Verify the frontend cannot access PostgreSQL
 
-Rollout history was checked, and a rollout undo to the previous Deployment revision completed successfully.
+A temporary frontend-labeled Pod attempted to connect to PostgreSQL on port 5432.
 
-Note: This tested rollout restart and revision rollback, not rollback from a different application image version.
+**Command:**
+```bash
+kubectl run test-db-block -n shoplite \
+  --image=busybox:1.36 \
+  --labels="app=frontend" \
+  --restart=Never \
+  --command -- sh -c \
+  "nc -z -w 3 postgres 5432"
+```
 
-## 10. Final Result
+**Result: PASSED**
 
-The ShopLite application was deployed on a three-node Minikube cluster with Calico, ECR-hosted images, Kubernetes Services and Deployments, persistent PostgreSQL storage, and NetworkPolicies.
+The connection was blocked by the NetworkPolicy.
 
-Application, database persistence, self-healing, and network access tests completed successfully.
+## Test 9 — Verify PostgreSQL has no internet access
+
+A temporary Pod with the PostgreSQL label attempted to connect to an external IP address.
+
+**Command:**
+```bash
+kubectl run test-postgres-egress -n shoplite \
+  --image=busybox:1.36 \
+  --labels="app=postgres" \
+  --restart=Never \
+  --command -- sh -c \
+  "nc -z -w 3 1.1.1.1 443"
+```
+
+**Result: PASSED**
+
+The external connection was blocked by the PostgreSQL egress NetworkPolicy.
+
+## Test 10 — Verify Kubernetes self-healing
+
+**Commands:**
+```bash
+CATALOG_POD=$(kubectl get pods -n shoplite \
+  -l app=catalog -o jsonpath='{.items[0].metadata.name}')
+
+kubectl delete pod "$CATALOG_POD" -n shoplite
+
+kubectl rollout status deployment/catalog -n shoplite \
+  --timeout=120s
+```
+
+**Result: PASSED**
+
+A Catalog Pod was manually deleted. Kubernetes automatically created a replacement, and the Catalog Deployment returned to 2/2 available replicas.
+
+The Catalog API continued working.
+
+## Test 11 — Verify PostgreSQL data persistence
+
+**Commands:**
+```bash
+kubectl delete pod postgres-0 -n shoplite
+
+kubectl wait --for=condition=Ready pod/postgres-0 \
+  -n shoplite --timeout=180s
+
+curl -s -H "Host: shoplite.test" \
+  http://$FRONTEND/api/orders/orders
+```
+
+**Result: PASSED**
+
+PostgreSQL Pod `postgres-0` was deleted and recreated.
+
+The existing order remained in the database after the Pod restarted, confirming persistent storage.
+
+## Test 12 — Verify rollout restart and rollback
+
+**Commands:**
+```bash
+kubectl rollout restart deployment/frontend -n shoplite
+
+kubectl rollout status deployment/frontend -n shoplite \
+  --timeout=180s
+
+kubectl rollout undo deployment/frontend -n shoplite
+
+kubectl rollout status deployment/frontend -n shoplite \
+  --timeout=180s
+```
+
+**Result: PASSED**
+
+- Frontend Deployment rollout restart completed successfully.
+- Rollback to the previous Deployment revision completed successfully.
+- The Deployment returned to a successful rollout state.
+
+Note: This verified revision rollback. Rollback from a different application image version was not tested.
+
+## Final Result
+
+All 12 assignment verification tests were completed successfully.
+
+The tests verified application access, API functionality, Kubernetes Services, NetworkPolicies, self-healing, PostgreSQL persistence, and Deployment rollout and rollback.
+
