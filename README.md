@@ -82,4 +82,41 @@ The load generator is deployed with zero replicas by default.
 
 Start it:
 ```bash
-kubectl scale deployment/loadgen -n shoplite --replicas=1
+kubectl scale deployment/loadgen -n shoplite --replicas=1```
+
+## Helm Bonus Demonstration
+
+A separate Nginx demo application demonstrates Helm installation, upgrades, and rollback without changing the main ShopLite application or PostgreSQL database.
+
+Chart location: `helm/shoplite-demo`
+
+### Validate the chart
+
+    helm lint helm/shoplite-demo
+
+### Preview Kubernetes resources
+
+    helm template shoplite-helm-demo helm/shoplite-demo -n shoplite
+
+### Install the chart (first installation only)
+
+    helm install shoplite-helm-demo ./helm/shoplite-demo -n shoplite
+
+### Upgrade to two replicas
+
+    helm upgrade shoplite-helm-demo ./helm/shoplite-demo -n shoplite --set replicaCount=2
+
+### Check release history
+
+    helm history shoplite-helm-demo -n shoplite
+
+### Roll back to revision 1
+
+    helm rollback shoplite-helm-demo 1 -n shoplite
+
+### Verify deployment
+
+    kubectl get deployment shoplite-helm-demo -n shoplite
+    kubectl get pods -n shoplite -l app=shoplite-helm-demo
+
+The Helm demonstration successfully completed installation, upgrade, and rollback.
