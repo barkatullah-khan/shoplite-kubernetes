@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  namespace: shoplite
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: loadgen
+  template:
+    metadata:
+      labels:
+        app: loadgen
+    spec:
+      containers:
+        - name: loadgen
+          image: curlimages/curl:8.12.1
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              for i in $(seq 1 "$CONCURRENCY"); do
+                (
+                  end=$(($(date +%s) + DURATION))
+                  while [ "$(date +%s)" -lt "$end" ]; do
+                    curl -fsS "$TARGET_URL" >/dev/null || true
+                  done
+                ) &
+              done
+              wait
+              sleep infinity
+          envFrom:
+            - configMapRef:
+                name: loadgen-config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 250m
+              memory: 64Mi

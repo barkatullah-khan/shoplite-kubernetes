@@ -6,7 +6,6 @@ metadata:
   namespace: shoplite
 
 spec:
-  replicas: 1
   selector:
     matchLabels:
       app: frontend
@@ -21,5 +20,12 @@ spec:
         - name: frontend
           image: shop-frontend:1.0.0
           imagePullPolicy: IfNotPresent
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
           ports:
             - containerPort: 8080

@@ -58,3 +58,28 @@ See [Kubernetes Test Evidence](docs/evidence/k8s-tests.md).
 Barkatullah Khan
 
 GitHub: https://github.com/barkatullah-khan
+
+## Part 2 - Load Balancing, Autoscaling and Backups
+
+### Load Balancing
+- MetalLB provides a LoadBalancer IP for the cluster.
+- Traefik handles incoming HTTP traffic.
+- Ingress routes `shoplite.test` traffic to the frontend Service.
+- Frontend uses ClusterIP rather than NodePort.
+- NetworkPolicy restricts frontend ingress to Traefik.
+
+### Autoscaling
+- Metrics Server provides CPU metrics.
+- Frontend, catalog, inventory and orders have HorizontalPodAutoscalers.
+- Minimum replicas: 2.
+- Maximum replicas: 5.
+- CPU utilization target: 60%.
+- Scale-down stabilization: 60 seconds.
+- PostgreSQL is not autoscaled.
+
+### Load Generator
+The load generator is deployed with zero replicas by default.
+
+Start it:
+```bash
+kubectl scale deployment/loadgen -n shoplite --replicas=1

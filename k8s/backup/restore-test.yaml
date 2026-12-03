@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-restore-test
+  namespace: shoplite
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app: db-backup
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: restore
+          image: postgres:17-alpine
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              export PGPASSWORD="$POSTGRES_PASSWORD"
+              FILE=$(ls -1t /backups/*.dump | head -n 1)
+              echo "Restoring: $FILE"
+
+              dropdb --if-exists -h postgres -U "$POSTGRES_USER" restore_check
+              createdb -h postgres -U "$POSTGRES_USER" restore_check
+
+              pg_restore --no-owner --no-privileges \
+                -h postgres -U "$POSTGRES_USER" \
+                -d restore_check "$FILE"
+
+              echo "Original database order count:"
+              psql -h postgres -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+                -tAc 'SELECT count(*) FROM orders;'
+
+              echo "Restored database order count:"
+              psql -h postgres -U "$POSTGRES_USER" -d restore_check \
+                -tAc 'SELECT count(*) FROM orders;'
+
+              echo "RESTORE TEST COMPLETED"
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: shoplite-db
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: shoplite-db
+                  key: POSTGRES_PASSWORD
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: shoplite-db
+                  key: POSTGRES_DB
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: backup-storage
+              mountPath: /backups
+      volumes:
+        - name: backup-storage
+          persistentVolumeClaim:
+            claimName: db-backups

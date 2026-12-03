@@ -6,7 +6,7 @@ metadata:
   namespace: shoplite
 
 spec:
-  ingressClassName: nginx
+  ingressClassName: traefik
 
   rules:
     - host: shoplite.test
